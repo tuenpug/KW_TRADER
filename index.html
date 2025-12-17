@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KW TRADER | 戰略指揮官</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f1f5f9; color: #1e293b; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+        .card { background: white; border-radius: 2rem; box-shadow: 0 15px 20px -5px rgba(0, 0, 0, 0.05); }
+        .stat-label { font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+        .btn-press:active { transform: scale(0.96); transition: 0.1s; }
+        input, select { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
+        .intent-btn { border: 2px solid transparent; transition: 0.2s; font-weight: 900; }
+        .intent-buy.active { background-color: #10b981 !important; color: white !important; border-color: #059669; }
+        .intent-sell.active { background-color: #f43f5e !important; color: white !important; border-color: #e11d48; }
+        .time-filter-btn { font-size: 10px; font-weight: 900; padding: 4px 12px; border-radius: 8px; transition: 0.2s; }
+        .time-filter-btn.active { background: #6366f1; color: white; }
+        .time-filter-btn.inactive { background: #f1f5f9; color: #94a3b8; }
+    </style>
+</head>
+<body class="pb-20">
+
+    <div class="px-6 py-4 flex justify-between items-center bg-white border-b border-slate-200 sticky top-0 z-50">
+        <h1 class="text-xl font-black tracking-tighter text-slate-800">KW <span class="text-indigo-600">TRADER</span></h1>
+        <div class="text-right">
+            <span class="stat-label">初始資金</span>
+            <input type="number" id="initCapitalInput" onchange="changeInitCapital(this.value)" class="w-24 text-right font-black text-sm border-none p-0 focus:ring-0" value="100000">
+        </div>
+    </div>
+
+    <div class="max-w-md mx-auto p-4 space-y-4">
+        
+        <div class="card p-6 bg-slate-900 text-white shadow-xl">
+            <div class="flex justify-between items-start mb-4">
+                <div><p class="stat-label text-slate-400">總資產淨值 (Equity)</p><h2 id="totalEquity" class="text-4xl font-black mono tracking-tighter">$0</h2></div>
+                <div id="totalRoi" class="text-xs font-bold px-2 py-1 rounded-lg bg-emerald-500 text-white">+0.0%</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 border-t border-slate-800 pt-4 text-center">
+                <div><p class="stat-label text-yellow-500 text-[9px]">累積股息</p><p id="totalDividends" class="text-sm font-bold mono">$0</p></div>
+                <div><p class="stat-label text-orange-500 text-[9px]">波幅盈虧</p><p id="swingProfit" class="text-sm font-bold mono">$0</p></div>
+                <div><p class="stat-label text-rose-500 text-[9px]">撈底盈虧</p><p id="bottomProfit" class="text-sm font-bold mono">$0</p></div>
+            </div>
+        </div>
+
+        <div class="card p-6">
+            <div class="flex justify-between items-center mb-2">
+                <h3 class="stat-label">KW 策略權重</h3>
+                <div id="estMonthlyDiv" class="text-[10px] font-black text-emerald-600 bg-emerald-50 px-2 py-1 rounded">總月息預計: $0</div>
+            </div>
+            <div class="relative h-28"><canvas id="allocChart"></canvas></div>
+            <div id="chartLegend" class="grid grid-cols-4 gap-1 mt-3 text-[8px] font-bold text-center text-slate-500"></div>
+        </div>
+
+        <div class="card p-6 border-2 border-slate-900">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="stat-label text-slate-800 underline decoration-indigo-500 decoration-4">指揮中心</h3>
+                <div class="flex gap-1">
+                    <input type="text" id="newStockSymbol" placeholder="代號" class="w-14 text-[10px] p-2 uppercase border-slate-300">
+                    <button onclick="addStock()" class="bg-slate-800 text-white text-[10px] px-2 rounded-lg font-black btn-press">+ 股</button>
+                </div>
+            </div>
+
+            <div id="aiAdvice" class="mb-4 p-3 bg-indigo-50 rounded-xl border border-indigo-100 text-[10px] font-bold text-indigo-900 italic min-h-[40px] flex items-center">
+                等待數據輸入...
+            </div>
+
+            <div class="space-y-4">
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="space-y-1"><span class="stat-label">選擇股票</span><select id="stockSelector" onchange="switchStock()" class="w-full p-2 font-bold text-xs"></select></div>
+                    <div class="space-y-1"><span class="stat-label">自訂月息</span><input type="number" id="customDiv" step="0.001" oninput="updateStockDiv()" class="w-full p-2 font-black mono text-xs" placeholder="0.00"></div>
+                    <div class="space-y-1"><span class="stat-label">日期</span><input type="date" id="tradeDate" class="w-full p-2 font-bold text-[9px]"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1"><span class="stat-label">操作份額</span><select id="bucket" onchange="updateUI()" class="w-full p-3 font-bold text-[10px]"><option value="longTerm">🔵 長線核心 (40%)</option><option value="swing">🟠 波幅短線 (30%)</option><option value="bottom">🔴 低位撈底 (30%)</option></select></div>
+                    <div class="space-y-1"><span class="stat-label">成交價</span><input type="number" id="price" step="0.01" oninput="updateUI()" class="w-full p-3 font-black mono text-sm text-indigo-600" placeholder="0.00"></div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="setIntent('BUY')" id="intentBuy" class="intent-btn py-3 rounded-xl font-black text-xs bg-slate-100 text-slate-400">買入</button>
+                    <button onclick="setIntent('SELL')" id="intentSell" class="intent-btn py-3 rounded-xl font-black text-xs bg-slate-100 text-slate-400">賣出</button>
+                    <button onclick="executeFinal()" id="executeBtn" class="bg-slate-800 text-white rounded-xl font-black text-sm shadow-lg btn-press">確認執行</button>
+                </div>
+
+                <div class="bg-slate-100 rounded-3xl p-5 border border-slate-200">
+                    <div class="flex justify-between items-center mb-2"><span class="stat-label text-slate-500">交易股數</span><button onclick="applyMax()" class="bg-indigo-600 text-white text-[9px] px-2 py-1 rounded font-bold">MAX</button></div>
+                    <input type="number" id="shares" value="0" oninput="updateUI()" class="w-full bg-transparent border-none text-4xl font-black mono text-center focus:ring-0">
+                    
+                    <div class="flex justify-between mt-4 pt-3 border-t border-slate-200 text-[10px]">
+                        <div class="text-left"><p class="stat-label">預計金額</p><p id="tradeTotalAmt" class="font-black mono text-slate-700">$0</p></div>
+                        <div class="text-center"><p class="stat-label text-emerald-500">月息變化</p><p id="monthlyDivChange" class="font-black mono text-emerald-600">+$0</p></div>
+                        <div class="text-right text-indigo-600"><p id="limitTitle" class="stat-label text-indigo-400">可用空間</p><p id="bucketLimit" class="font-black mono">$0</p></div>
+                    </div>
+                </div>
+                <button onclick="collectSpecificDiv()" class="w-full py-3 bg-amber-400 text-amber-950 rounded-2xl font-black btn-press text-sm shadow-md">收取當前股息</button>
+            </div>
+        </div>
+
+        <div id="holdingSummary" class="space-y-4"></div>
+
+        <div class="card p-6">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="stat-label">KW 淨值走勢</h3>
+                <div class="flex gap-1 bg-slate-100 p-1 rounded-xl">
+                    <button onclick="setTimeFilter('D')" id="btn-D" class="time-filter-btn active">日</button>
+                    <button onclick="setTimeFilter('M')" id="btn-M" class="time-filter-btn inactive">月</button>
+                    <button onclick="setTimeFilter('Y')" id="btn-Y" class="time-filter-btn inactive">年</button>
+                </div>
+            </div>
+            <div class="h-48"><canvas id="historyChart"></canvas></div>
+        </div>
+
+        <div class="card p-6">
+            <h3 class="stat-label mb-4 text-rose-500 italic">KW 交易日誌</h3>
+            <div id="logBody" class="space-y-3 max-h-60 overflow-y-auto divide-y divide-slate-50"></div>
+        </div>
+
+        <div class="card p-5 bg-slate-50 border-2 border-dashed border-slate-200 space-y-3">
+            <textarea id="backupText" class="w-full h-10 text-[9px] p-2 mono" placeholder="Data Backup..."></textarea>
+            <div class="flex gap-2">
+                <button onclick="exportData()" class="flex-1 py-2 bg-white border rounded-lg text-xs font-bold">匯出</button>
+                <button onclick="importData()" class="flex-1 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold">還原</button>
+            </div>
+            <button onclick="hardReset()" class="w-full py-2 bg-rose-100 text-rose-600 rounded-lg text-[10px] font-black tracking-widest uppercase btn-press">⚠️ 重回初設 (KW TRADER RESET)</button>
+        </div>
+    </div>
+
+    <script>
+        // 核心邏輯保持一致，重點在於 updateUI 中的月息計算
+        const STORAGE_KEY = 'KW_TRADER_V53';
+        const RATIOS = { longTerm: 0.4, swing: 0.3, bottom: 0.3 };
+        const NAMES = { longTerm: '🔵 長線', swing: '🟠 波幅', bottom: '🔴 撈底' };
+
+        let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || getDefaultState();
+
+        function getDefaultState() {
+            return {
+                initCapital: 100000, cash: 100000,
+                stocks: { "3416": { symbol: "3416", price: 10.5, div: 0.14 } },
+                holdings: [], logs: [], totalDividends: 0, history: [],
+                realizedProfit: { swing: 0, bottom: 0, longTerm: 0 }, currentIntent: 'BUY'
+            };
+        }
+
+        let allocChart, historyChart;
+        let currentTimeFilter = 'D';
+
+        window.onload = () => { 
+            document.getElementById('tradeDate').valueAsDate = new Date();
+            refreshSelector();
+            setIntent(state.currentIntent || 'BUY');
+            updateUI(); 
+        };
+
+        function updateUI() {
+            const sym = document.getElementById('stockSelector').value;
+            const inputP = parseFloat(document.getElementById('price').value) || 0;
+            const inputS = parseInt(document.getElementById('shares').value) || 0;
+            const currentDivRate = state.stocks[sym]?.div || 0;
+
+            if (sym) state.stocks[sym].price = inputP;
+            
+            let totalMV = 0, realTotalDiv = 0, bucketMkt = { swing: 0, bottom: 0, longTerm: 0 }, bucketUsed = { swing: 0, bottom: 0, longTerm: 0 }, currentFloating = { swing: 0, bottom: 0, longTerm: 0 };
+            
+            state.holdings.forEach(h => {
+                const p = state.stocks[h.symbol]?.price || 0;
+                const mkt = h.shares * p;
+                totalMV += mkt; 
+                realTotalDiv += (h.shares * (state.stocks[h.symbol]?.div || 0));
+                bucketUsed[h.bucket] += h.cost; 
+                bucketMkt[h.bucket] += mkt;
+                currentFloating[h.bucket] += (mkt - h.cost);
+            });
+
+            const totalEq = state.cash + totalMV;
+            document.getElementById('totalEquity').innerText = "$" + Math.round(totalEq).toLocaleString();
+            document.getElementById('totalDividends').innerText = "$" + Math.round(state.totalDividends).toLocaleString();
+            document.getElementById('swingProfit').innerText = "$" + Math.round(currentFloating.swing + state.realizedProfit.swing).toLocaleString();
+            document.getElementById('bottomProfit').innerText = "$" + Math.round(currentFloating.bottom + state.realizedProfit.bottom).toLocaleString();
+            document.getElementById('totalRoi').innerText = (((totalEq - state.initCapital)/state.initCapital)*100).toFixed(1) + "%";
+            document.getElementById('estMonthlyDiv').innerText = "總月息預計: $" + Math.round(realTotalDiv).toLocaleString();
+            
+            // 計算當前操作導致的月息變化
+            const divChange = inputS * currentDivRate;
+            const sign = state.currentIntent === 'BUY' ? '+' : '-';
+            document.getElementById('monthlyDivChange').innerText = `${sign}$${Math.round(divChange).toLocaleString()}`;
+            document.getElementById('monthlyDivChange').className = `font-black mono ${state.currentIntent === 'BUY' ? 'text-emerald-600' : 'text-rose-600'}`;
+
+            const yieldVal = (currentDivRate * 12 / inputP) * 100;
+            document.getElementById('aiAdvice').innerText = inputP > 0 ? `年化息率 ${yieldVal.toFixed(1)}%。戰略建議：${yieldVal > 14 ? '🔴 積極撈底' : (yieldVal > 11 ? '🟠 波幅操作' : '🔵 長線核心')}` : "KW TRADER 等待價格輸入...";
+            
+            const curB = document.getElementById('bucket').value;
+            if (state.currentIntent === 'BUY') {
+                const limit = (totalEq * RATIOS[curB]) - bucketUsed[curB];
+                document.getElementById('bucketLimit').innerText = "$" + Math.round(Math.max(0, limit)).toLocaleString();
+                document.getElementById('limitTitle').innerText = "可用空間";
+            } else {
+                const h = state.holdings.find(x => x.symbol === sym && x.bucket === curB);
+                document.getElementById('bucketLimit').innerText = (h?.shares || 0).toLocaleString() + " 股";
+                document.getElementById('limitTitle').innerText = "目前持倉";
+            }
+            document.getElementById('tradeTotalAmt').innerText = "$" + Math.round(inputS * inputP).toLocaleString();
+            
+            renderGroupedSummary(); renderAllocChart(bucketMkt); renderHistoryChart(); renderAtomicLogs();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        }
+
+        // ...其餘輔助 Function 保持不變...
+        function executeFinal() {
+            const sym = document.getElementById('stockSelector').value, p = parseFloat(document.getElementById('price').value), s = parseInt(document.getElementById('shares').value), b = document.getElementById('bucket').value, amt = p * s;
+            const dateStr = document.getElementById('tradeDate').value;
+            if (!p || s <= 0) return alert("輸入無效");
+            if (state.currentIntent === 'BUY') {
+                if (state.cash < amt) return alert("現金不足");
+                let h = state.holdings.find(x => x.symbol === sym && x.bucket === b);
+                if (h) { h.shares += s; h.cost += amt; } else { state.holdings.push({ symbol: sym, bucket: b, shares: s, cost: amt }); }
+                state.cash -= amt;
+                state.logs.unshift({ date: dateStr, msg: `買入 ${sym} (${NAMES[b]})`, amt: -amt, type: 'TRADE', action: 'BUY', symbol: sym, bucket: b, shares: s, cost: amt });
+            } else {
+                let hIdx = state.holdings.findIndex(x => x.symbol === sym && x.bucket === b);
+                if (hIdx === -1 || state.holdings[hIdx].shares < s) return alert("持倉不足");
+                const h = state.holdings[hIdx];
+                const profit = (p - (h.cost/h.shares)) * s;
+                state.realizedProfit[b] += profit;
+                state.cash += amt; h.cost -= ((h.cost/h.shares) * s); h.shares -= s;
+                if (h.shares === 0) state.holdings.splice(hIdx, 1);
+                state.logs.unshift({ date: dateStr, msg: `沽出 ${sym} (${NAMES[b]})`, amt: amt, type: 'TRADE', action: 'SELL', symbol: sym, bucket: b, shares: s, profitDelta: profit });
+            }
+            recordHistory(); updateUI();
+        }
+        function deleteLog(i) {
+            if(!confirm("撤銷此記錄並修正 KW TRADER 走勢？")) return;
+            const log = state.logs[i];
+            if (log.type === 'DIV') { state.cash -= log.amt; state.totalDividends -= log.amt; }
+            else if (log.type === 'TRADE') {
+                let h = state.holdings.find(x => x.symbol === log.symbol && x.bucket === log.bucket);
+                if (log.action === 'BUY') {
+                    state.cash += Math.abs(log.amt);
+                    if (h) { h.shares -= log.shares; h.cost -= log.cost; if (h.shares <= 0) state.holdings = state.holdings.filter(x => x !== h); }
+                } else if (log.action === 'SELL') {
+                    state.cash -= log.amt; state.realizedProfit[log.bucket] -= log.profitDelta;
+                    if (h) { h.shares += log.shares; h.cost += (log.amt - log.profitDelta); } 
+                    else { state.holdings.push({ symbol: log.symbol, bucket: log.bucket, shares: log.shares, cost: (log.amt - log.profitDelta) }); }
+                }
+            }
+            state.logs.splice(i, 1);
+            const logDateTs = new Date(log.date).getTime();
+            state.history = state.history.filter(h => h.ts < logDateTs);
+            recordHistory(); updateUI();
+        }
+        function refreshSelector() { const selector = document.getElementById('stockSelector'); const current = selector.value || "3416"; selector.innerHTML = Object.keys(state.stocks).map(s => `<option value="${s}" ${s===current?'selected':''}>${s}</option>`).join(''); syncInputFields(); }
+        function switchStock() { syncInputFields(); updateUI(); }
+        function syncInputFields() { const s = state.stocks[document.getElementById('stockSelector').value]; document.getElementById('price').value = s.price || ''; document.getElementById('customDiv').value = s.div || ''; }
+        function addStock() { const s = document.getElementById('newStockSymbol').value.toUpperCase(); if(s && !state.stocks[s]){ state.stocks[s] = { symbol: s, price: null, div: null }; refreshSelector(); document.getElementById('stockSelector').value = s; syncInputFields(); updateUI(); document.getElementById('newStockSymbol').value = ''; } }
+        function setIntent(mode) { state.currentIntent = mode; document.getElementById('intentBuy').className = `intent-btn py-3 rounded-xl font-black text-xs ${mode==='BUY'?'active intent-buy':'bg-slate-100 text-slate-400'}`; document.getElementById('intentSell').className = `intent-btn py-3 rounded-xl font-black text-xs ${mode==='SELL'?'active intent-sell':'bg-slate-100 text-slate-400'}`; document.getElementById('executeBtn').innerText = mode === 'BUY' ? '確認買入' : '確認沽出'; updateUI(); }
+        function recordHistory() { let mv = state.holdings.reduce((acc, h) => acc + (h.shares * (state.stocks[h.symbol]?.price || 0)), 0); const d = new Date(); state.history.push({ ts: d.getTime(), date: `${d.getMonth()+1}/${d.getDate()}`, val: state.cash + mv }); if(state.history.length > 365) state.history.shift(); }
+        function renderGroupedSummary() {
+            const container = document.getElementById('holdingSummary');
+            const grouped = {}; state.holdings.forEach(h => { if (!grouped[h.symbol]) grouped[h.symbol] = []; grouped[h.symbol].push(h); });
+            container.innerHTML = Object.keys(grouped).map(symbol => {
+                const p = state.stocks[symbol]?.price || 0;
+                const totalProfit = grouped[symbol].reduce((a, b) => a + (b.shares * p - b.cost), 0);
+                return `<div class="card p-5 border-l-8 border-indigo-600"><div class="flex justify-between items-center mb-4 border-b pb-2"><span class="text-xl font-black">${symbol}</span><div class="text-right"><p class="stat-label">現價: $${p}</p><p class="font-black ${totalProfit>=0?'text-emerald-600':'text-rose-600'}">$${Math.round(totalProfit).toLocaleString()}</p></div></div><div class="space-y-2">${grouped[symbol].map(h => `<div class="flex justify-between items-center bg-slate-50 p-2 rounded-xl text-[10px]"><div><p class="font-black">${NAMES[h.bucket]}</p><p class="text-slate-400">${h.shares}股 @ $${(h.cost/h.shares).toFixed(2)}</p></div><div class="font-black ${(h.shares*p-h.cost)>=0?'text-emerald-600':'text-rose-600'}">$${Math.round(h.shares*p-h.cost).toLocaleString()}</div></div>`).join('')}</div></div>`;
+            }).join('') || '<div class="card p-10 text-center text-slate-400 font-bold text-xs">暫無持倉</div>';
+        }
+        function renderAllocChart(mkt) {
+            const ctx = document.getElementById('allocChart').getContext('2d');
+            const data = [mkt.longTerm, mkt.swing, mkt.bottom, state.cash];
+            if(allocChart) allocChart.destroy();
+            allocChart = new Chart(ctx, { type: 'doughnut', data: { datasets: [{ data, backgroundColor: ['#6366f1', '#fbbf24', '#f43f5e', '#e2e8f0'], borderWidth: 0 }] }, options: { maintainAspectRatio: false, cutout: '75%', plugins: { legend: { display: false } } } });
+            document.getElementById('chartLegend').innerHTML = ['長線','波幅','撈底','現金'].map((l, i) => `<div>${l}<br>${(data[i]/(data.reduce((a,b)=>a+b,0)||1)*100).toFixed(1)}%</div>`).join('');
+        }
+        function renderHistoryChart() {
+            const ctx = document.getElementById('historyChart').getContext('2d');
+            let limit = (currentTimeFilter==='D'?30:(currentTimeFilter==='M'?90:365));
+            const dataset = state.history.slice(-limit);
+            if(historyChart) historyChart.destroy();
+            historyChart = new Chart(ctx, { type: 'line', data: { labels: dataset.map(d => d.date), datasets: [{ data: dataset.map(d => d.val), borderColor: '#6366f1', tension: 0.3, fill: true, backgroundColor: 'rgba(99, 102, 241, 0.05)', pointRadius: 0 }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 6, font: {size: 9} } }, y: { ticks: { font: {size: 9} } } } } });
+        }
+        function renderAtomicLogs() { document.getElementById('logBody').innerHTML = state.logs.slice(0, 15).map((l, i) => `<div class="py-3 flex justify-between items-center text-[10px] font-bold"><div class="flex-1"><span>${l.date}</span><br><span>${l.msg}</span></div><div class="text-right mr-4 font-black ${l.amt>=0?'text-emerald-600':'text-slate-900'}">$${Math.round(l.amt).toLocaleString()}</div><button onclick="deleteLog(${i})" class="text-rose-400">🗑️</button></div>`).join(''); }
+        function collectSpecificDiv() { const sym = document.getElementById('stockSelector').value; let curHoldings = 0; state.holdings.forEach(h => { if(h.symbol === sym) curHoldings += h.shares; }); const totalAmt = curHoldings * (state.stocks[sym]?.div || 0); if (totalAmt <= 0) return alert("無持倉"); state.cash += totalAmt; state.totalDividends += totalAmt; state.logs.unshift({ date: document.getElementById('tradeDate').value, msg: `收息: ${sym}`, amt: totalAmt, type: 'DIV' }); recordHistory(); updateUI(); }
+        function applyMax() { const sym = document.getElementById('stockSelector').value, b = document.getElementById('bucket').value, p = parseFloat(document.getElementById('price').value); if (!p) return; const totalEq = state.cash + state.holdings.reduce((a,h)=>a+(h.shares*(state.stocks[h.symbol]?.price||0)),0); if (state.currentIntent === 'BUY') { const bucketUsed = state.holdings.filter(h=>h.bucket===b).reduce((a,b)=>a+b.cost, 0); document.getElementById('shares').value = Math.floor(Math.max(0, (totalEq * RATIOS[b] - bucketUsed)) / p); } else { const h = state.holdings.find(x => x.symbol === sym && x.bucket === b); document.getElementById('shares').value = h?.shares || 0; } updateUI(); }
+        function setTimeFilter(f) { currentTimeFilter = f; document.querySelectorAll('.time-filter-btn').forEach(b => { b.classList.toggle('active', b.id==='btn-'+f); b.classList.toggle('inactive', b.id!=='btn-'+f); }); updateUI(); }
+        function exportData() { document.getElementById('backupText').value = btoa(encodeURIComponent(JSON.stringify(state))); alert("KW TRADER 代碼已複製"); }
+        function importData() { try { state = JSON.parse(decodeURIComponent(atob(document.getElementById('backupText').value))); refreshSelector(); updateUI(); alert("KW TRADER 還原成功"); } catch(e) { alert("無效代碼"); } }
+        function changeInitCapital(v) { state.cash += (parseFloat(v)-state.initCapital); state.initCapital = parseFloat(v); updateUI();}
+        function updateStockDiv() { state.stocks[document.getElementById('stockSelector').value].div = parseFloat(document.getElementById('customDiv').value)||0; updateUI();}
+        function hardReset() { if(!confirm("確定重設？")) return; state = getDefaultState(); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); location.reload(); }
+    </script>
+</body>
+</html>
